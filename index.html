@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#5c0f1c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='13' cy='13' r='9' fill='%23fff' stroke='%23b3182f' stroke-width='4'/%3E%3Cpath d='M20 20l9 9' stroke='%23b3182f' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&family=Outfit:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
@@ -28,7 +28,7 @@
   <section id="room" hidden>
     <p>Sala <b id="roomcode"></b> <span id="status" role="status"></span></p>
     <div><button id="invite">Convidar a turma</button><button id="leave">Sair da sala</button></div>
-    <label for="myname">Seu nome</label>
+    <label for="myname">Seu nome (obrigatório)</label>
     <input id="myname" maxlength="14" autocomplete="off" placeholder="Como te chamam?">
   </section>
 
@@ -45,7 +45,7 @@
   <header>
     <div id="me"></div>
     <div><h1 id="title"></h1><p id="sub"></p></div>
-    <button id="edit">Jogadores</button>
+    <div class="acts"><button id="rename">Renomear</button><button id="edit">Jogadores</button></div>
   </header>
 
   <section id="case" aria-label="Sua conclusão" aria-live="polite"></section>
@@ -76,6 +76,15 @@
   <button id="no">Cancelar</button>
 </dialog>
 
+<dialog id="nameask">
+  <form id="nameform">
+    <h2><label for="newname">Qual é o seu nome?</label></h2>
+    <input id="newname" maxlength="14" autocomplete="off" required>
+    <button class="main" id="savename">Salvar nome</button>
+    <button type="button" id="cancelname">Cancelar</button>
+  </form>
+</dialog>
+
 <dialog id="busy">
   <h2 id="busytitle"></h2>
   <p>Libere só se essa pessoa saiu do jogo ou trocou de celular. O personagem fica livre para todos.</p>
@@ -85,6 +94,6 @@
 
 <script src="mqtt.min.js"></script>
 <script src="room.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
