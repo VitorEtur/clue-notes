@@ -137,3 +137,12 @@ nav{grid-template-columns:1fr}
 #orderask h3{font-size:16px;margin:16px 0 2px}
 #orderask label,#onebox label,#allbox label{display:block;margin:10px 0 4px;font-weight:500}
 #orderask label{font-weight:700}
+
+/* versão e novidades */
+.version{display:block;margin:16px auto 0;border:0;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+#news{width:min(400px,94vw);max-width:none;padding:16px}
+#newslist{max-height:58vh;overflow-y:auto}
+#news h3{font-size:17px;margin:14px 0 4px}
+#news small{font-size:13px;font-weight:500;background:#ffe27a;border-radius:6px;padding:2px 6px;margin-left:4px;white-space:nowrap}
+#news ul{margin:0;padding-left:20px;font-size:15px}
+#news li{margin-bottom:4px}

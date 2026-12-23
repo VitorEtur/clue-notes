@@ -435,6 +435,15 @@ function show() {
   paint();
 }
 if (state.room) connect();
+/* ---------- versão e novidades ---------- */
+$('newslist').innerHTML = CHANGELOG.map(([v, title, items], i) =>
+  `<h3>${v} ${title}${i ? '' : ' <small>versão atual</small>'}</h3><ul>${items.map(t => `<li>${t}</li>`).join('')}</ul>`).join('');
+for (const b of document.querySelectorAll('.version')) {
+  b.textContent = `Versão ${CHANGELOG[0][0]}: ver novidades`;
+  b.addEventListener('click', () => { $('news').showModal(); $('newslist').scrollTop = 0; });
+}
+$('closenews').addEventListener('click', () => $('news').close());
+
 if (state.covered) cover(true);
 show();
 followLink();
