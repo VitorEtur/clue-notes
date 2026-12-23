@@ -133,3 +133,7 @@ nav{grid-template-columns:1fr}
 #cover h2{font-size:30px}
 #unhide{display:flex;align-items:center;gap:10px;margin-top:24px;min-height:56px;padding:8px 24px;font-size:18px}
 .covered{overflow:hidden}
+
+#orderask h3{font-size:16px;margin:16px 0 2px}
+#orderask label,#onebox label,#allbox label{display:block;margin:10px 0 4px;font-weight:500}
+#orderask label{font-weight:700}

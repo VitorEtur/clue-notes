@@ -5,7 +5,7 @@ Bloco de anotações para jogar Clue pelo celular, sem lápis nem papel.
 - Escolha seu personagem (o site fica na cor dele) e dê nome aos 6 jogadores.
 - Toque nos quadradinhos: ✕ não tem, ✓ tem, ? talvez. Segure para escolher direto.
 - Registre os palpites: o site cruza tudo com as marcas (`deduce.js`) e mostra em cor clara o que dá para ter certeza.
-- Arrume as colunas na ordem da mesa.
+- Em "Mesa e regra", arrume as colunas na ordem da mesa e diga quem responde aos palpites: todos em sequência (oficial) ou só o vizinho.
 - Tudo fica salvo no `localStorage` do próprio aparelho: ninguém vê as anotações dos outros.
 
 ## Sala online

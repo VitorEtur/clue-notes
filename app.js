@@ -30,7 +30,7 @@ const SPOKEN = { '': 'vazio', n: 'não tem', y: 'tem', q: 'talvez' };
 const pawn = p => `<svg viewBox="0 0 60 96" aria-hidden="true"><path d="M30 40c10 0 9 22 17 38 6 2 7 6 7 13H6c0-7 1-11 7-13 8-16 7-38 17-38z" fill="${p.c}" stroke="#fff" stroke-width="2"/><circle cx="30" cy="29" r="15" fill="${p.c}" stroke="#fff" stroke-width="2"/>${p.art}</svg>`;
 
 // marks: "seção-carta-jogador" -> n|y|q ; out: "seção-carta" -> true
-let state = { me: null, ready: false, names: Array(6).fill(''), room: null, seats: null, device: '', myName: '', order: [0, 1, 2, 3, 4, 5], ordered: false, covered: false, guesses: [], marks: {}, out: {}, notes: '' };
+let state = { me: null, ready: false, names: Array(6).fill(''), room: null, seats: null, device: '', myName: '', order: [0, 1, 2, 3, 4, 5], ordered: false, rule: 'all', covered: false, guesses: [], marks: {}, out: {}, notes: '' };
 try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 let history = [];
@@ -287,7 +287,7 @@ function paintOrder() {
     up.setAttribute('aria-label', `Subir ${name}`); down.setAttribute('aria-label', `Descer ${name}`);
   });
 }
-$('reorder').addEventListener('click', () => { draft = [...state.order]; paintOrder(); $('orderask').showModal(); });
+$('reorder').addEventListener('click', () => { draft = [...state.order]; $('rule').value = state.rule; paintOrder(); $('orderask').showModal(); });
 $('orderlist').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -299,12 +299,13 @@ $('orderlist').addEventListener('click', e => {
 });
 $('cancelorder').addEventListener('click', () => $('orderask').close());
 $('saveorder').addEventListener('click', () => {
-  state.order = draft; state.ordered = true;
+  state.order = draft; state.ordered = true; state.rule = $('rule').value;
   $('orderask').close(); save(); paintPlayers(); paint();
 });
 
 /* ---------- palpites ---------- */
-let editing = null;
+let editing = null, single = false; // single: só uma pessoa responde
+const shownNow = () => single ? ($('gres').value === 'y' ? $('gone').value : '') : $('gshown').value;
 function fill(id, options, value) {
   $(id).replaceChildren(...options.map(([v, text]) => new Option(text, v)));
   $(id).value = value;
@@ -314,8 +315,13 @@ const cardsPicked = () => [0, 1, 2].map(s => $('g' + s).value);
 function fillShown(value) {
   fill('gshown', [['', 'Ninguém mostrou'], ...state.order.filter(p => p !== +$('gby').value).map(p => [p, nameOf(p)])], value);
 }
+function fillOne(value) {
+  const by = +$('gby').value, step = state.rule === 'left' ? 1 : 5;
+  if (value === undefined) value = state.ordered ? state.order[(state.order.indexOf(by) + step) % 6] : '';
+  fill('gone', [['', 'Escolha'], ...state.order.filter(p => p !== by).map(p => [p, nameOf(p)])], value);
+}
 function fillSeen(value) {
-  $('seenbox').hidden = $('gshown').value === '';
+  $('seenbox').hidden = shownNow() === '';
   fill('gseen', [['', 'Não vi'], ...cardsPicked().flatMap((c, s) => c === '' ? [] : [[s, SECTIONS[s][1][c]]])], value);
 }
 function fillNone(list) {
@@ -326,29 +332,36 @@ function fillNone(list) {
     `<label><input type="checkbox" value="${p}" ${list.includes(p) ? 'checked' : ''}><span></span></label>`).join('');
   $('gnone').querySelectorAll('input').forEach(x => { x.nextSibling.textContent = nameOf(+x.value); });
   $('gtip').textContent = shown === null ? '' : state.ordered ? 'Preenchido pela ordem da mesa. Confira antes de salvar.'
-    : 'Arrume a "Ordem da mesa" para isto ser preenchido sozinho.';
+    : 'Arrume a ordem em "Mesa e regra" para isto ser preenchido sozinho.';
 }
 function openGuess(i) {
   editing = i;
   const g = i === null ? { by: state.me, cards: ['', '', ''], none: null, shown: null, seen: null } : state.guesses[i];
+  // um palpite antigo com várias respostas abre no formulário completo
+  single = state.rule !== 'all' && (i === null || g.none.length + (g.shown !== null) === 1);
+  $('onebox').hidden = !single; $('allbox').hidden = $('nonebox').hidden = single;
+  $('gone').disabled = $('gres').disabled = !single;
   $('guesstitle').textContent = i === null ? 'Novo palpite' : 'Editar palpite';
   $('delguess').hidden = i === null;
   fill('gby', state.order.map(p => [p, nameOf(p)]), g.by);
   SECTIONS.forEach(([, cards], s) => fill('g' + s, [['', 'Escolha'], ...cards.map((c, k) => [k, c])], g.cards[s]));
+  fillOne(i === null || !single ? undefined : g.shown ?? g.none[0]);
+  $('gres').value = i === null || !single ? '' : g.shown === null ? 'n' : 'y';
   fillShown(g.shown ?? ''); fillSeen(g.seen ?? ''); fillNone(g.none);
   $('guessask').showModal(); $('guessask').scrollTop = 0;
 }
 $('newguess').addEventListener('click', () => openGuess(null));
-$('gby').addEventListener('change', () => { fillShown($('gshown').value); fillSeen($('gseen').value); fillNone(); });
+$('gby').addEventListener('change', () => { fillShown($('gshown').value); fillOne(); fillSeen($('gseen').value); fillNone(); });
 $('gshown').addEventListener('change', () => { fillSeen(''); fillNone(); });
+for (const id of ['gone', 'gres']) $(id).addEventListener('change', () => fillSeen($('gseen').value));
 for (const s of [0, 1, 2]) $('g' + s).addEventListener('change', () => fillSeen($('gseen').value));
 $('cancelguess').addEventListener('click', () => $('guessask').close());
 $('delguess').addEventListener('click', () => { state.guesses.splice(editing, 1); $('guessask').close(); save(); paint(); });
 $('guessform').addEventListener('submit', e => {
   e.preventDefault();
-  const num = id => $(id).value === '' ? null : +$(id).value, shown = num('gshown');
+  const num = id => $(id).value === '' ? null : +$(id).value, shown = shownNow() === '' ? null : +shownNow();
   const g = { by: num('gby'), cards: cardsPicked().map(Number), shown, seen: shown === null ? null : num('gseen'),
-    none: [...$('gnone').querySelectorAll('input:checked')].map(x => +x.value) };
+    none: single ? (shown === null ? [num('gone')] : []) : [...$('gnone').querySelectorAll('input:checked')].map(x => +x.value) };
   if (editing === null) state.guesses.push(g); else state.guesses[editing] = g;
   $('guessask').close(); save(); paint();
 });
@@ -361,7 +374,7 @@ function paintGuesses(bad) {
     const g = state.guesses[state.guesses.length - 1 - k], [who, end] = el.querySelectorAll('span');
     el.querySelector('b').textContent = g.cards.map((c, s) => SECTIONS[s][1][c]).join(', ');
     who.textContent = `Palpite de ${nameOf(g.by)}`;
-    end.textContent = g.shown === null ? 'Ninguém mostrou' : `${nameOf(g.shown)} mostrou ${g.seen === null ? 'uma carta' : SECTIONS[g.seen][1][g.cards[g.seen]]}`;
+    end.textContent = g.shown === null ? (g.none.length === 1 ? `${nameOf(g.none[0])} não tinha nenhuma` : 'Ninguém mostrou') : `${nameOf(g.shown)} mostrou ${g.seen === null ? 'uma carta' : SECTIONS[g.seen][1][g.cards[g.seen]]}`;
   });
 }
 
