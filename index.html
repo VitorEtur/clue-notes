@@ -8,17 +8,35 @@
 <meta name="theme-color" content="#5c0f1c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='13' cy='13' r='9' fill='%23fff' stroke='%23b3182f' stroke-width='4'/%3E%3Cpath d='M20 20l9 9' stroke='%23b3182f' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&family=Outfit:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 
 <main id="setup" hidden>
   <h1>Clue Notes</h1>
-  <h2>Quem é você?</h2>
+  <p id="notice" role="alert" hidden></p>
+
+  <section id="lobby">
+    <h2>Jogar online</h2>
+    <p>Cada um entra pelo seu celular e escolhe um personagem só seu.</p>
+    <button class="main" id="create">Criar sala</button>
+    <form id="join">
+      <label for="code">Já tem uma sala? Digite o código</label>
+      <div><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button>Entrar</button></div>
+    </form>
+  </section>
+  <section id="room" hidden>
+    <p>Sala <b id="roomcode"></b> <span id="status" role="status"></span></p>
+    <div><button id="invite">Convidar a turma</button><button id="leave">Sair da sala</button></div>
+    <label for="myname">Seu nome</label>
+    <input id="myname" maxlength="14" autocomplete="off" placeholder="Como te chamam?">
+  </section>
+
+  <h2 id="who">Quem é você?</h2>
   <div id="cast" role="group" aria-label="Escolha seu personagem"></div>
   <form id="form">
-    <h2>Quem está jogando?</h2>
-    <div id="names"></div>
+    <div id="local"><h2>Quem está jogando?</h2>
+    <div id="names"></div></div>
     <button class="main" id="go">Começar a investigar</button>
   </form>
 </main>
@@ -58,6 +76,15 @@
   <button id="no">Cancelar</button>
 </dialog>
 
-<script src="app.js"></script>
+<dialog id="busy">
+  <h2 id="busytitle"></h2>
+  <p>Libere só se essa pessoa saiu do jogo ou trocou de celular. O personagem fica livre para todos.</p>
+  <button id="free">Liberar personagem</button>
+  <button id="keep" class="main">Escolher outro</button>
+</dialog>
+
+<script src="mqtt.min.js"></script>
+<script src="room.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

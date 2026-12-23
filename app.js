@@ -30,12 +30,14 @@ const SPOKEN = { '': 'vazio', n: 'não tem', y: 'tem', q: 'talvez' };
 const pawn = p => `<svg viewBox="0 0 60 96" aria-hidden="true"><path d="M30 40c10 0 9 22 17 38 6 2 7 6 7 13H6c0-7 1-11 7-13 8-16 7-38 17-38z" fill="${p.c}" stroke="#fff" stroke-width="2"/><circle cx="30" cy="29" r="15" fill="${p.c}" stroke="#fff" stroke-width="2"/>${p.art}</svg>`;
 
 // marks: "seção-carta-jogador" -> n|y|q ; out: "seção-carta" -> true
-let state = { me: null, ready: false, names: Array(6).fill(''), marks: {}, out: {}, notes: '' };
+let state = { me: null, ready: false, names: Array(6).fill(''), room: null, seats: null, device: '', myName: '', marks: {}, out: {}, notes: '' };
 try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 let history = [];
+if (!state.device) { state.device = randomText(20); save(); }
+let room = null, online = false;
 
-const nameOf = i => state.names[i].trim() || PEOPLE[i].name;
+const nameOf = i => (state.room ? state.seats[i].name : state.names[i]).trim() || PEOPLE[i].name;
 
 function theme() {
   const p = PEOPLE[state.me ?? 4], s = document.documentElement.style;
@@ -45,26 +47,122 @@ function theme() {
 
 /* ---------- escolha do personagem e nomes ---------- */
 $('cast').innerHTML = PEOPLE.map((p, i) =>
-  `<button type="button" data-i="${i}" style="--p:${p.c};--po:${p.on}">${pawn(p)}${p.name}</button>`).join('');
+  `<button type="button" data-i="${i}" style="--p:${p.c};--po:${p.on}">${pawn(p)}${p.name}<small></small></button>`).join('');
 $('names').innerHTML = PEOPLE.map((p, i) =>
   `<label for="name${i}">${pawn(p)}<span>${p.name}</span><input id="name${i}" data-i="${i}" maxlength="14" autocomplete="off"></label>`).join('');
 
 function paintSetup() {
   theme();
-  for (const b of $('cast').children) b.setAttribute('aria-pressed', +b.dataset.i === state.me);
-  PEOPLE.forEach((p, i) => {
+  const inRoom = !!state.room;
+  $('lobby').hidden = inRoom; $('room').hidden = !inRoom; $('local').hidden = inRoom;
+  $('who').textContent = inRoom ? 'Escolha seu personagem' : 'Ou jogue sem sala: quem é você?';
+  if (inRoom) {
+    $('roomcode').textContent = state.room;
+    $('status').textContent = online ? 'conectada' : 'conectando…';
+    if (document.activeElement !== $('myname')) $('myname').value = state.myName;
+  }
+  for (const b of $('cast').children) {
+    const i = +b.dataset.i, mine = i === state.me, taken = inRoom && !mine && !!state.seats[i].id;
+    b.setAttribute('aria-pressed', mine);
+    b.classList.toggle('taken', taken);
+    b.disabled = inRoom && !online;
+    b.lastChild.textContent = !inRoom ? '' : mine ? 'Você' : taken ? state.seats[i].name || 'Ocupado' : 'Livre';
+  }
+  if (!inRoom) PEOPLE.forEach((p, i) => {
     $('name' + i).value = state.names[i];
     $('name' + i).placeholder = i === state.me ? 'Seu nome' : 'Nome do jogador';
   });
   $('go').disabled = state.me === null;
   $('go').textContent = state.me === null ? 'Escolha seu personagem' : 'Começar a investigar';
 }
+function notice(text) { $('notice').textContent = text; $('notice').hidden = !text; }
+
 $('cast').addEventListener('click', e => {
   const b = e.target.closest('button');
-  if (b) { state.me = +b.dataset.i; save(); paintSetup(); }
+  if (!b) return;
+  const i = +b.dataset.i;
+  notice('');
+  if (state.room) {
+    if (i === state.me) return;
+    if (state.seats[i].id) {
+      $('busytitle').textContent = `${PEOPLE[i].name} já é de ${state.seats[i].name || 'outra pessoa'}`;
+      $('busy').dataset.i = i;
+      return $('busy').showModal();
+    }
+    if (state.me !== null) room.set(state.me, '', '');
+    room.set(i, state.device, state.myName.trim());
+  }
+  state.me = i; save(); paintSetup();
 });
+$('keep').addEventListener('click', () => $('busy').close());
+$('free').addEventListener('click', () => {
+  const i = +$('busy').dataset.i;
+  $('busy').close();
+  if (state.room && i !== state.me && online) { room.set(i, '', ''); save(); paintSetup(); }
+});
+
+/* ---------- sala online ---------- */
+function connect() {
+  online = false;
+  room = openRoom(state.room, state.seats, () => {
+    const before = state.me, mine = state.seats.findIndex(s => s.id === state.device);
+    state.me = mine < 0 ? null : mine;
+    const lost = before !== null && state.me === null;
+    if (lost) {
+      const other = state.seats[before];
+      notice(other.id ? `${other.name || 'Outra pessoa'} ficou com ${PEOPLE[before].name}. Escolha outro personagem.`
+        : `${PEOPLE[before].name} foi liberado. Escolha seu personagem de novo.`);
+    }
+    save();
+    if (lost && state.ready) { state.ready = false; save(); show(); }
+    else if ($('game').hidden) paintSetup();
+    else { paintPlayers(); paint(); }
+  }, ok => { online = ok; if ($('game').hidden) paintSetup(); });
+}
+function enterRoom(code) {
+  if (room) exitRoom();
+  Object.assign(state, { room: code, me: null, ready: false, seats: PEOPLE.map(() => ({ ...FREE })) });
+  save(); notice(''); connect(); show();
+}
+function exitRoom() {
+  if (state.me !== null) room.set(state.me, '', '');
+  room.close(); room = null; online = false;
+  Object.assign(state, { room: null, seats: null, me: null, ready: false });
+  save();
+}
+const roomLink = () => location.href.split('#')[0] + '#sala=' + state.room;
+const codeFrom = text => (/^[A-Z2-9]{8}$/.exec(text.trim().toUpperCase()) || [])[0];
+function followLink() {
+  const code = codeFrom(new URLSearchParams(location.hash.slice(1)).get('sala') || '');
+  if (!code) return;
+  window.history.replaceState(null, '', location.href.split('#')[0]);
+  if (code !== state.room) enterRoom(code);
+}
+$('create').addEventListener('click', () => enterRoom(randomText(8)));
+$('join').addEventListener('submit', e => {
+  e.preventDefault();
+  const code = codeFrom($('code').value);
+  if (!code) return notice('O código da sala tem 8 letras ou números. Confira e tente de novo.');
+  $('code').value = ''; enterRoom(code);
+});
+$('leave').addEventListener('click', () => { exitRoom(); notice(''); show(); });
+$('invite').addEventListener('click', async () => {
+  const url = roomLink();
+  try {
+    if (navigator.share) await navigator.share({ title: 'Clue Notes', text: `Entre na sala ${state.room}`, url });
+    else { await navigator.clipboard.writeText(url); notice('Link copiado. Mande para a turma.'); }
+  } catch (err) { if (err.name !== 'AbortError') notice(`Mande este link: ${url}`); }
+});
+$('myname').addEventListener('input', e => { state.myName = e.target.value; save(); });
+function shareName() {
+  const name = state.myName.trim();
+  if (state.room && state.me !== null && state.seats[state.me].name !== name) { room.set(state.me, state.device, name); save(); }
+}
+$('myname').addEventListener('change', shareName);
+window.addEventListener('hashchange', followLink);
+
 $('names').addEventListener('input', e => { state.names[e.target.dataset.i] = e.target.value; save(); });
-$('form').addEventListener('submit', e => { e.preventDefault(); state.ready = true; save(); show(); });
+$('form').addEventListener('submit', e => { e.preventDefault(); shareName(); notice(''); state.ready = true; save(); show(); });
 
 /* ---------- folha ---------- */
 $('rows').innerHTML = SECTIONS.map(([title, cards], s) => `<h2>${title}</h2><div>` + cards.map((card, c) =>
@@ -130,20 +228,25 @@ $('yes').addEventListener('click', () => {
   history = []; $('ask').close(); save(); show();
 });
 
-function show() {
-  const playing = state.ready && state.me !== null;
-  $('setup').hidden = playing; $('game').hidden = !playing;
-  scrollTo(0, 0);
-  if (!playing) return paintSetup();
-  theme();
+function paintPlayers() {
   $('me').innerHTML = pawn(PEOPLE[state.me]);
   $('title').textContent = nameOf(state.me);
   $('sub').textContent = `Detetive ${PEOPLE[state.me].name}`;
   $('head').innerHTML = '<div></div>' + PEOPLE.map((p, i) =>
     `<div class="${i === state.me ? 'mine' : ''}"><span></span><i style="--p:${p.c}"></i></div>`).join('');
   $('head').querySelectorAll('span').forEach((el, i) => { el.textContent = nameOf(i); });
+}
+function show() {
+  const playing = state.ready && state.me !== null;
+  $('setup').hidden = playing; $('game').hidden = !playing;
+  scrollTo(0, 0);
+  if (!playing) return paintSetup();
+  theme();
+  paintPlayers();
   $('notes').value = state.notes;
   paint();
 }
+if (state.room) connect();
 show();
+followLink();
 }
