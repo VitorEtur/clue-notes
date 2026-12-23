@@ -30,7 +30,7 @@ const SPOKEN = { '': 'vazio', n: 'não tem', y: 'tem', q: 'talvez' };
 const pawn = p => `<svg viewBox="0 0 60 96" aria-hidden="true"><path d="M30 40c10 0 9 22 17 38 6 2 7 6 7 13H6c0-7 1-11 7-13 8-16 7-38 17-38z" fill="${p.c}" stroke="#fff" stroke-width="2"/><circle cx="30" cy="29" r="15" fill="${p.c}" stroke="#fff" stroke-width="2"/>${p.art}</svg>`;
 
 // marks: "seção-carta-jogador" -> n|y|q ; out: "seção-carta" -> true
-let state = { me: null, ready: false, names: Array(6).fill(''), room: null, seats: null, device: '', myName: '', order: [0, 1, 2, 3, 4, 5], ordered: false, guesses: [], marks: {}, out: {}, notes: '' };
+let state = { me: null, ready: false, names: Array(6).fill(''), room: null, seats: null, device: '', myName: '', order: [0, 1, 2, 3, 4, 5], ordered: false, covered: false, guesses: [], marks: {}, out: {}, notes: '' };
 try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 let history = [];
@@ -214,7 +214,12 @@ function paint() {
     const text = one ? SECTIONS[s][1][f.hits[0]] : f.hits.length ? 'Confira as marcas' : f.left === 1 ? '1 suspeita' : `${f.left} possíveis`;
     return `<div class="${one ? 'ok' : ''}">${SECTIONS[s][0]}<b>${text}</b></div>`;
   }).join('');
-  $('undo').disabled = !history.length;
+  const last = history[history.length - 1];
+  $('undo').hidden = !last;
+  if (last) {
+    const [s, c, p] = last[1].split('-').map(Number);
+    $('undowhat').textContent = SECTIONS[s][1][c] + (last[0] === 'marks' ? `: ${nameOf(p)}` : '');
+  }
   paintGuesses(bad);
 }
 
@@ -365,8 +370,30 @@ $('undo').addEventListener('click', () => {
   if (!last) return;
   const [box, key, old] = last;
   if (old) state[box][key] = old; else delete state[box][key];
-  save(); paint();
+  save(); paint(); flash(key);
 });
+let flashTimer;
+function flash(key) {
+  const [s, c, p] = key.split('-');
+  const row = document.querySelector(`[data-row="${s}-${c}"]`);
+  const el = p === undefined ? row.firstChild : row.querySelector(`[data-p="${p}"]`);
+  clearTimeout(flashTimer);
+  document.querySelectorAll('[data-flash]').forEach(x => x.removeAttribute('data-flash'));
+  el.dataset.flash = '';
+  el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  flashTimer = setTimeout(() => el.removeAttribute('data-flash'), 2000);
+}
+
+/* ---------- esconder a folha ---------- */
+function cover(on) {
+  state.covered = on; save();
+  $('cover').hidden = !on;
+  $('game').inert = $('setup').inert = on;
+  document.documentElement.classList.toggle('covered', on);
+  if (on) $('coverpawn').innerHTML = pawn(PEOPLE[state.me ?? 4]);
+}
+$('hide').addEventListener('click', () => { cover(true); $('unhide').focus(); });
+$('unhide').addEventListener('click', () => { cover(false); $('hide').focus({ preventScroll: true }); });
 $('notes').addEventListener('input', e => { state.notes = e.target.value; save(); });
 $('edit').addEventListener('click', () => { state.ready = false; save(); show(); });
 $('reset').addEventListener('click', () => $('ask').showModal());
@@ -395,6 +422,7 @@ function show() {
   paint();
 }
 if (state.room) connect();
+if (state.covered) cover(true);
 show();
 followLink();
 }
