@@ -30,7 +30,7 @@ const SPOKEN = { '': 'vazio', n: 'não tem', y: 'tem', q: 'talvez' };
 const pawn = p => `<svg viewBox="0 0 60 96" aria-hidden="true"><path d="M30 40c10 0 9 22 17 38 6 2 7 6 7 13H6c0-7 1-11 7-13 8-16 7-38 17-38z" fill="${p.c}" stroke="#fff" stroke-width="2"/><circle cx="30" cy="29" r="15" fill="${p.c}" stroke="#fff" stroke-width="2"/>${p.art}</svg>`;
 
 // marks: "seção-carta-jogador" -> n|y|q ; out: "seção-carta" -> true
-let state = { me: null, ready: false, names: Array(6).fill(''), room: null, seats: null, device: '', myName: '', marks: {}, out: {}, notes: '' };
+let state = { me: null, ready: false, names: Array(6).fill(''), room: null, seats: null, device: '', myName: '', order: [0, 1, 2, 3, 4, 5], ordered: false, guesses: [], marks: {}, out: {}, notes: '' };
 try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 let history = [];
@@ -190,14 +190,10 @@ $('rows').innerHTML = SECTIONS.map(([title, cards], s) => `<h2>${title}</h2><div
 const rowEls = [...document.querySelectorAll('[data-row]')];
 
 function paint() {
+  const { know, hits, bad } = deduce(state.marks, state.guesses, SECTIONS.map(s => s[1].length));
   const found = SECTIONS.map(([, cards], s) => {
-    const rows = cards.map((_, c) => PEOPLE.map((_, p) => state.marks[`${s}-${c}-${p}`] || ''));
-    const owned = rows.map(r => r.includes('y'));
-    // carta do envelope: ninguém tem, ou é a única sem dono na categoria
-    let hits = rows.flatMap((r, c) => r.every(m => m === 'n') ? [c] : []);
-    if (!hits.length && owned.filter(x => !x).length === 1) hits = [owned.indexOf(false)];
-    const left = cards.filter((_, c) => !owned[c] && !state.out[`${s}-${c}`]).length;
-    return { rows, owned, hits, left };
+    const owned = know[s].map(row => row.includes('y'));
+    return { owned, hits: hits[s], left: cards.filter((_, c) => !owned[c] && !state.out[`${s}-${c}`]).length };
   });
   for (const el of rowEls) {
     const [s, c] = el.dataset.row.split('-').map(Number), f = found[s], card = SECTIONS[s][1][c];
@@ -205,11 +201,12 @@ function paint() {
     el.classList.toggle('out', out);
     el.classList.toggle('hit', f.hits.includes(c));
     el.firstChild.setAttribute('aria-pressed', out);
-    f.rows[c].forEach((m, p) => {
-      const b = el.children[p + 1], auto = !m && f.owned[c];
-      b.className = 'cell ' + (auto ? 'auto' : m);
-      b.textContent = auto ? '✕' : SYMBOL[m];
-      b.setAttribute('aria-label', `${card}, ${nameOf(p)}: ${SPOKEN[auto ? 'n' : m]}`);
+    state.order.forEach((p, k) => {
+      const b = el.children[k + 1], m = state.marks[`${s}-${c}-${p}`] || '', auto = m ? '' : know[s][c][p];
+      b.dataset.p = p;
+      b.className = 'cell ' + (auto ? 'auto a' + auto : m);
+      b.textContent = SYMBOL[m || auto];
+      b.setAttribute('aria-label', `${card}, ${nameOf(p)}: ${SPOKEN[m || auto]}${auto ? ' (dedução)' : ''}`);
     });
   }
   $('case').innerHTML = found.map((f, s) => {
@@ -218,19 +215,151 @@ function paint() {
     return `<div class="${one ? 'ok' : ''}">${SECTIONS[s][0]}<b>${text}</b></div>`;
   }).join('');
   $('undo').disabled = !history.length;
+  paintGuesses(bad);
 }
 
-$('rows').addEventListener('click', e => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  const row = b.parentElement.dataset.row, isCell = b.classList.contains('cell');
-  const box = isCell ? 'marks' : 'out', key = isCell ? `${row}-${b.dataset.p}` : row;
+function change(box, key, now) {
   const old = state[box][key];
-  const now = isCell ? NEXT[old || ''] : !old;
+  if ((old || '') === (now || '')) return;
   history.push([box, key, old]);
   if (now) state[box][key] = now; else delete state[box][key];
   save(); paint();
+}
+$('rows').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const row = b.parentElement.dataset.row;
+  if (!b.classList.contains('cell')) return change('out', row, !state.out[row]);
+  const key = `${row}-${b.dataset.p}`;
+  change('marks', key, NEXT[state.marks[key] || '']);
 });
+
+/* segurar o quadradinho abre as opções */
+let timer, start, held = false, menuKey;
+function openMenu(b) {
+  clearTimeout(timer);
+  if ($('menu').open) return;
+  const row = b.parentElement;
+  menuKey = `${row.dataset.row}-${b.dataset.p}`;
+  $('menutitle').textContent = `${row.firstChild.textContent}: ${nameOf(+b.dataset.p)}`;
+  for (const o of $('menu').querySelectorAll('button')) o.setAttribute('aria-pressed', o.dataset.m === (state.marks[menuKey] || ''));
+  $('menu').showModal();
+  const r = b.getBoundingClientRect(), m = $('menu').getBoundingClientRect();
+  const top = r.top - m.height - 8;
+  $('menu').style.left = Math.max(8, Math.min(innerWidth - m.width - 8, r.left + r.width / 2 - m.width / 2)) + 'px';
+  $('menu').style.top = (top > 8 ? top : Math.min(innerHeight - m.height - 8, r.bottom + 8)) + 'px';
+}
+$('rows').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.cell');
+  clearTimeout(timer);
+  if (!b || e.button) return;
+  start = [e.clientX, e.clientY];
+  timer = setTimeout(() => { held = true; openMenu(b); }, 420);
+});
+document.addEventListener('pointerdown', () => { held = false; }, true);
+document.addEventListener('pointermove', e => { if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) clearTimeout(timer); });
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => clearTimeout(timer));
+// o clique que sobra ao soltar o dedo não pode marcar nem fechar nada
+document.addEventListener('click', e => { if (held) { held = false; e.preventDefault(); e.stopPropagation(); } }, true);
+$('rows').addEventListener('contextmenu', e => {
+  const b = e.target.closest('.cell');
+  if (b) { e.preventDefault(); if (e.pointerType === 'touch') held = true; openMenu(b); }
+});
+$('menu').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b) change('marks', menuKey, b.dataset.m);
+  if (b || e.target === $('menu')) $('menu').close();
+});
+
+/* ---------- ordem da mesa ---------- */
+let draft = [];
+function paintOrder() {
+  $('orderlist').innerHTML = draft.map((p, k) => `<div>${pawn(PEOPLE[p])}<span></span>
+    <button data-k="${k}" data-d="-1" ${k ? '' : 'disabled'}>↑</button><button data-k="${k}" data-d="1" ${k < 5 ? '' : 'disabled'}>↓</button></div>`).join('');
+  [...$('orderlist').children].forEach((el, k) => {
+    const name = nameOf(draft[k]), [up, down] = el.querySelectorAll('button');
+    el.querySelector('span').textContent = name;
+    up.setAttribute('aria-label', `Subir ${name}`); down.setAttribute('aria-label', `Descer ${name}`);
+  });
+}
+$('reorder').addEventListener('click', () => { draft = [...state.order]; paintOrder(); $('orderask').showModal(); });
+$('orderlist').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const k = +b.dataset.k, d = +b.dataset.d;
+  [draft[k], draft[k + d]] = [draft[k + d], draft[k]];
+  paintOrder();
+  const again = $('orderlist').querySelector(`[data-k="${k + d}"][data-d="${d}"]`);
+  (again.disabled ? $('orderlist').querySelector(`[data-k="${k + d}"]:not(:disabled)`) : again).focus();
+});
+$('cancelorder').addEventListener('click', () => $('orderask').close());
+$('saveorder').addEventListener('click', () => {
+  state.order = draft; state.ordered = true;
+  $('orderask').close(); save(); paintPlayers(); paint();
+});
+
+/* ---------- palpites ---------- */
+let editing = null;
+function fill(id, options, value) {
+  $(id).replaceChildren(...options.map(([v, text]) => new Option(text, v)));
+  $(id).value = value;
+  if ($(id).selectedIndex < 0) $(id).selectedIndex = 0;
+}
+const cardsPicked = () => [0, 1, 2].map(s => $('g' + s).value);
+function fillShown(value) {
+  fill('gshown', [['', 'Ninguém mostrou'], ...state.order.filter(p => p !== +$('gby').value).map(p => [p, nameOf(p)])], value);
+}
+function fillSeen(value) {
+  $('seenbox').hidden = $('gshown').value === '';
+  fill('gseen', [['', 'Não vi'], ...cardsPicked().flatMap((c, s) => c === '' ? [] : [[s, SECTIONS[s][1][c]]])], value);
+}
+function fillNone(list) {
+  const by = +$('gby').value, shown = $('gshown').value === '' ? null : +$('gshown').value;
+  const from = state.order.indexOf(by), turn = [1, 2, 3, 4, 5].map(k => state.order[(from + k) % 6]);
+  if (!list) list = shown === null ? turn : state.ordered ? turn.slice(0, turn.indexOf(shown)) : [];
+  $('gnone').innerHTML = turn.filter(p => p !== shown).map(p =>
+    `<label><input type="checkbox" value="${p}" ${list.includes(p) ? 'checked' : ''}><span></span></label>`).join('');
+  $('gnone').querySelectorAll('input').forEach(x => { x.nextSibling.textContent = nameOf(+x.value); });
+  $('gtip').textContent = shown === null ? '' : state.ordered ? 'Preenchido pela ordem da mesa. Confira antes de salvar.'
+    : 'Arrume a "Ordem da mesa" para isto ser preenchido sozinho.';
+}
+function openGuess(i) {
+  editing = i;
+  const g = i === null ? { by: state.me, cards: ['', '', ''], none: null, shown: null, seen: null } : state.guesses[i];
+  $('guesstitle').textContent = i === null ? 'Novo palpite' : 'Editar palpite';
+  $('delguess').hidden = i === null;
+  fill('gby', state.order.map(p => [p, nameOf(p)]), g.by);
+  SECTIONS.forEach(([, cards], s) => fill('g' + s, [['', 'Escolha'], ...cards.map((c, k) => [k, c])], g.cards[s]));
+  fillShown(g.shown ?? ''); fillSeen(g.seen ?? ''); fillNone(g.none);
+  $('guessask').showModal(); $('guessask').scrollTop = 0;
+}
+$('newguess').addEventListener('click', () => openGuess(null));
+$('gby').addEventListener('change', () => { fillShown($('gshown').value); fillSeen($('gseen').value); fillNone(); });
+$('gshown').addEventListener('change', () => { fillSeen(''); fillNone(); });
+for (const s of [0, 1, 2]) $('g' + s).addEventListener('change', () => fillSeen($('gseen').value));
+$('cancelguess').addEventListener('click', () => $('guessask').close());
+$('delguess').addEventListener('click', () => { state.guesses.splice(editing, 1); $('guessask').close(); save(); paint(); });
+$('guessform').addEventListener('submit', e => {
+  e.preventDefault();
+  const num = id => $(id).value === '' ? null : +$(id).value, shown = num('gshown');
+  const g = { by: num('gby'), cards: cardsPicked().map(Number), shown, seen: shown === null ? null : num('gseen'),
+    none: [...$('gnone').querySelectorAll('input:checked')].map(x => +x.value) };
+  if (editing === null) state.guesses.push(g); else state.guesses[editing] = g;
+  $('guessask').close(); save(); paint();
+});
+$('guesses').addEventListener('click', e => { const b = e.target.closest('button'); if (b) openGuess(+b.dataset.g); });
+function paintGuesses(bad) {
+  $('guesses').innerHTML = state.guesses.length ? state.guesses.map((_, i) =>
+    `<div><p><b></b><span></span><span></span>${bad.has(i) ? '<em>Não bate com as outras marcas. Confira.</em>' : ''}</p><button data-g="${i}" aria-label="Editar palpite ${i + 1}">Editar</button></div>`).reverse().join('')
+    : '<p>Nenhum ainda. Registre os palpites da mesa e o app cruza as informações para você.</p>';
+  $('guesses').querySelectorAll('div').forEach((el, k) => {
+    const g = state.guesses[state.guesses.length - 1 - k], [who, end] = el.querySelectorAll('span');
+    el.querySelector('b').textContent = g.cards.map((c, s) => SECTIONS[s][1][c]).join(', ');
+    who.textContent = `Palpite de ${nameOf(g.by)}`;
+    end.textContent = g.shown === null ? 'Ninguém mostrou' : `${nameOf(g.shown)} mostrou ${g.seen === null ? 'uma carta' : SECTIONS[g.seen][1][g.cards[g.seen]]}`;
+  });
+}
+
 $('undo').addEventListener('click', () => {
   const last = history.pop();
   if (!last) return;
@@ -243,7 +372,7 @@ $('edit').addEventListener('click', () => { state.ready = false; save(); show();
 $('reset').addEventListener('click', () => $('ask').showModal());
 $('no').addEventListener('click', () => $('ask').close());
 $('yes').addEventListener('click', () => {
-  Object.assign(state, { marks: {}, out: {}, notes: '' });
+  Object.assign(state, { marks: {}, out: {}, guesses: [], notes: '' });
   history = []; $('ask').close(); save(); show();
 });
 
@@ -251,9 +380,9 @@ function paintPlayers() {
   $('me').innerHTML = pawn(PEOPLE[state.me]);
   $('title').textContent = nameOf(state.me);
   $('sub').textContent = `Detetive ${PEOPLE[state.me].name}`;
-  $('head').innerHTML = '<div></div>' + PEOPLE.map((p, i) =>
-    `<div class="${i === state.me ? 'mine' : ''}"><span></span><i style="--p:${p.c}"></i></div>`).join('');
-  $('head').querySelectorAll('span').forEach((el, i) => { el.textContent = nameOf(i); });
+  $('head').innerHTML = '<div></div>' + state.order.map(i =>
+    `<div class="${i === state.me ? 'mine' : ''}"><span></span><i style="--p:${PEOPLE[i].c}"></i></div>`).join('');
+  $('head').querySelectorAll('span').forEach((el, k) => { el.textContent = nameOf(state.order[k]); });
 }
 function show() {
   const playing = state.ready && state.me !== null && !!myName();

@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#5c0f1c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='13' cy='13' r='9' fill='%23fff' stroke='%23b3182f' stroke-width='4'/%3E%3Cpath d='M20 20l9 9' stroke='%23b3182f' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&family=Outfit:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -50,17 +50,22 @@
 
   <section id="case" aria-label="Sua conclusão" aria-live="polite"></section>
 
+  <div class="tools"><button class="main" id="newguess">Novo palpite</button><button id="reorder">Ordem da mesa</button></div>
+
   <div id="sheet">
     <div class="row head" id="head"></div>
     <div id="rows"></div>
+    <h2 class="sub">Palpites</h2>
+    <div id="guesses"></div>
     <label for="notes">Anotações livres</label>
     <textarea id="notes" rows="5" placeholder="Ex.: Pavão mostrou uma carta para Ameixa: Faca, Hall ou White"></textarea>
   </div>
 
   <section id="help">
-    <p>Toque no quadradinho para mudar a marca:</p>
+    <p>Toque no quadradinho para mudar a marca, ou segure para escolher direto:</p>
     <p><b class="k n">✕</b> não tem a carta <b class="k y">✓</b> tem a carta <b class="k q">?</b> talvez</p>
     <p>Toque no nome da carta para riscá-la. Com um ✓, ela é riscada sozinha.</p>
+    <p>Marcas claras são deduções do app, feitas com suas marcas e os palpites. As suas ficam em cor forte.</p>
   </section>
 
   <nav>
@@ -71,9 +76,38 @@
 
 <dialog id="ask">
   <h2>Começar nova partida?</h2>
-  <p>As marcas e anotações deste celular serão apagadas. Os nomes dos jogadores continuam.</p>
+  <p>As marcas, os palpites e as anotações deste celular serão apagadas. Os nomes dos jogadores continuam.</p>
   <button id="yes" class="main">Apagar e começar</button>
   <button id="no">Cancelar</button>
+</dialog>
+
+<dialog id="menu" aria-labelledby="menutitle">
+  <p id="menutitle"></p>
+  <div><button data-m="n"><b>✕</b>Não tem</button><button data-m="y"><b>✓</b>Tem</button><button data-m="q"><b>?</b>Talvez</button><button data-m=""><b>–</b>Limpar</button></div>
+</dialog>
+
+<dialog id="orderask">
+  <h2>Ordem da mesa</h2>
+  <p>Deixe os jogadores na ordem em que a vez passa. As colunas da folha seguem essa ordem.</p>
+  <div id="orderlist"></div>
+  <button class="main" id="saveorder">Usar esta ordem</button>
+  <button id="cancelorder">Cancelar</button>
+</dialog>
+
+<dialog id="guessask">
+  <form id="guessform">
+    <h2 id="guesstitle"></h2>
+    <label for="gby">Quem palpitou?</label><select id="gby"></select>
+    <label for="g0">Suspeito</label><select id="g0" required></select>
+    <label for="g1">Arma</label><select id="g1" required></select>
+    <label for="g2">Lugar</label><select id="g2" required></select>
+    <label for="gshown">Quem mostrou uma carta?</label><select id="gshown"></select>
+    <div id="seenbox"><label for="gseen">Você viu qual era?</label><select id="gseen"></select></div>
+    <fieldset><legend>Quem não tinha nenhuma das três?</legend><div id="gnone"></div><p id="gtip"></p></fieldset>
+    <button class="main">Salvar palpite</button>
+    <button type="button" id="delguess">Apagar palpite</button>
+    <button type="button" id="cancelguess">Cancelar</button>
+  </form>
 </dialog>
 
 <dialog id="nameask">
@@ -94,6 +128,7 @@
 
 <script src="mqtt.min.js"></script>
 <script src="room.js"></script>
-<script src="app.js?v=3"></script>
+<script src="deduce.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
