@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Clue Notes</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Bloco de anotações de detetive para jogar Clue no celular.">
+<meta name="theme-color" content="#5c0f1c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='13' cy='13' r='9' fill='%23fff' stroke='%23b3182f' stroke-width='4'/%3E%3Cpath d='M20 20l9 9' stroke='%23b3182f' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&family=Outfit:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="setup" hidden>
+  <h1>Clue Notes</h1>
+  <h2>Quem é você?</h2>
+  <div id="cast" role="group" aria-label="Escolha seu personagem"></div>
+  <form id="form">
+    <h2>Quem está jogando?</h2>
+    <div id="names"></div>
+    <button class="main" id="go">Começar a investigar</button>
+  </form>
+</main>
+
+<main id="game" hidden>
+  <header>
+    <div id="me"></div>
+    <div><h1 id="title"></h1><p id="sub"></p></div>
+    <button id="edit">Jogadores</button>
+  </header>
+
+  <section id="case" aria-label="Sua conclusão" aria-live="polite"></section>
+
+  <div id="sheet">
+    <div class="row head" id="head"></div>
+    <div id="rows"></div>
+    <label for="notes">Anotações livres</label>
+    <textarea id="notes" rows="5" placeholder="Ex.: Pavão mostrou uma carta para Ameixa: Faca, Hall ou White"></textarea>
+  </div>
+
+  <section id="help">
+    <p>Toque no quadradinho para mudar a marca:</p>
+    <p><b class="k n">✕</b> não tem a carta <b class="k y">✓</b> tem a carta <b class="k q">?</b> talvez</p>
+    <p>Toque no nome da carta para riscá-la. Com um ✓, ela é riscada sozinha.</p>
+  </section>
+
+  <nav>
+    <button id="undo">Desfazer</button>
+    <button id="reset">Nova partida</button>
+  </nav>
+</main>
+
+<dialog id="ask">
+  <h2>Começar nova partida?</h2>
+  <p>As marcas e anotações deste celular serão apagadas. Os nomes dos jogadores continuam.</p>
+  <button id="yes" class="main">Apagar e começar</button>
+  <button id="no">Cancelar</button>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
